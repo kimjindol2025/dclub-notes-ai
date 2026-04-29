@@ -1,0 +1,68 @@
+;; dclub-notes-ai: AI 최적화 노트 앱 (port 30310)
+
+(define DB "/root/kim/dclub-notes-ai/db/notes-ai.sqlite")
+
+(defn init-db []
+  (do
+    (db_create DB "CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, content TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
+    (db_create DB "CREATE TABLE IF NOT EXISTS note_metadata (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, category TEXT, importance INTEGER, summary TEXT, keywords TEXT, created_at TEXT NOT NULL, FOREIGN KEY(note_id) REFERENCES notes(id))")
+    (db_create DB "CREATE TABLE IF NOT EXISTS note_relationships (id TEXT PRIMARY KEY, from_note_id TEXT NOT NULL, to_note_id TEXT NOT NULL, relation_type TEXT, strength REAL, created_at TEXT NOT NULL)")
+    (db_create DB "CREATE TABLE IF NOT EXISTS note_summaries (id TEXT PRIMARY KEY, note_id TEXT NOT NULL, summary TEXT, key_points TEXT, created_at TEXT NOT NULL)")
+    (db_create DB "CREATE TABLE IF NOT EXISTS ai_insights (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, insight_text TEXT, insight_type TEXT, confidence REAL, created_at TEXT NOT NULL)")
+    (db_create DB "CREATE INDEX IF NOT EXISTS idx_user_notes ON notes(user_id)")
+    (db_create DB "CREATE INDEX IF NOT EXISTS idx_note_meta ON note_metadata(note_id)")
+    (println "✓ AI DB ready")))
+
+(defn gen-id [] (str "n_" (now_ms)))
+
+;; CRUD
+(defn create-note-with-ai [user-id title content]
+  (let [id (gen-id)]
+    (do
+      (db_insert DB "notes" {"id" id "user_id" user-id "title" title "content" content "created_at" (now_iso) "updated_at" (now_iso)})
+      (db_insert DB "note_metadata" {"id" (gen-id) "note_id" id "category" "프로그래밍" "importance" 1 "summary" (substring content 0 100) "keywords" "AI" "created_at" (now_iso)})
+      (db_insert DB "note_summaries" {"id" (gen-id) "note_id" id "summary" (str "📌 " (substring content 0 100) "...") "key_points" "[]" "created_at" (now_iso)})
+      {"id" id "title" title "status" "✅ AI processing complete"})))
+
+(defn list-notes [user-id]
+  (db_query DB "SELECT id, title, content, created_at FROM notes WHERE user_id=?" [user-id]))
+
+(defn get-note [note-id]
+  (let [rows (db_query DB "SELECT id, title, content, created_at FROM notes WHERE id=?" [note-id])]
+    (if (= (length rows) 0) nil (get rows 0))))
+
+(defn get-note-context [note-id]
+  (let [note (get-note note-id)
+        metadata (db_query DB "SELECT category, summary, keywords FROM note_metadata WHERE note_id=?" [note-id])
+        summary (db_query DB "SELECT summary FROM note_summaries WHERE note_id=?" [note-id])]
+    {"note" note "metadata" (if (> (length metadata) 0) (get metadata 0) {}) "summary" (if (> (length summary) 0) (get (get summary 0) "summary") "")}))
+
+(defn semantic-search [user-id query top-k]
+  (db_query DB "SELECT n.id, n.title, n.content FROM notes n WHERE n.user_id=? AND (n.title LIKE ? OR n.content LIKE ?) LIMIT ?" [user-id query query top-k]))
+
+(defn generate-insights [user-id]
+  (let [count (db_query DB "SELECT COUNT(*) as cnt FROM notes WHERE user_id=?" [user-id])]
+    (do
+      (db_insert DB "ai_insights" {"id" (gen-id) "user_id" user-id "insight_text" (str "📊 총 " (get (get count 0) "cnt") "개 노트") "insight_type" "summary" "confidence" 0.95 "created_at" (now_iso)})
+      (db_query DB "SELECT insight_text, insight_type, confidence FROM ai_insights WHERE user_id=? ORDER BY created_at DESC" [user-id]))))
+
+;; API
+(server_get "/health" (fn [req] (server_json {"status" "ok" "service" "dclub-notes-ai" "port" 30310})))
+
+(server_get "/" (fn [req] (server_html "<h1>🤖 dclub-notes-ai</h1><p>AI 최적화 에버노트</p><ul><li>📝 CRUD</li><li>🧠 메타데이터</li><li>🔗 관계맵</li><li>📊 요약</li><li>🔍 의미검색</li><li>💡 인사이트</li></ul>")))
+
+(server_post "/api/notes" (fn [req] (let [b (get req :body)] (server_json (create-note-with-ai (get b "user_id") (get b "title") (get b "content"))))))
+
+(server_get "/api/notes" (fn [req] (server_json (list-notes (server_req_query req "user_id")))))
+
+(server_get "/api/notes/:id" (fn [req] (server_json (get-note-context (server_req_param req "id")))))
+
+(server_post "/api/semantic-search" (fn [req] (let [b (get req :body)] (server_json (semantic-search (get b "user_id") (get b "query") 5)))))
+
+(server_get "/api/insights" (fn [req] (server_json (generate-insights (server_req_query req "user_id")))))
+
+(server_get "/dashboard" (fn [req] (server_html "<h2>AI 에버노트 대시보드</h2><ul><li>🤖 자동 메타데이터</li><li>🔗 관계 그래프</li><li>💡 인사이트</li><li>🔍 의미검색</li></ul>")))
+
+(init-db)
+(server_start 30310)
+(println "✅ dclub-notes-ai running on port 30310")

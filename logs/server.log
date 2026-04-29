@@ -1,0 +1,15 @@
+✓ AI DB initialized
+✅ dclub-notes-ai running on port 30310
+✅ [req_1777283081407_1] GET /health 200 8ms
+❌ [req_1777283081489_2] POST /api/notes 500 112ms
+✅ [req_1777283081702_3] GET /api/notes/null 200 169ms
+✅ [req_1777283081930_4] POST /api/semantic-search 200 45ms
+❌ [req_1777283082028_5] GET /api/insights 500 2ms
+✅ [req_1777283199575_6] GET /health 200 2ms
+❌ [req_1777283225142_7] POST /api/notes 500 121ms
+❌ [req_1777283225819_8] POST /api/notes 500 111ms
+❌ [req_1777283226486_9] POST /api/notes 500 104ms
+✅ [req_1777283227161_10] GET /api/notes 200 46ms
+❌ [req_1777283227261_11] POST /api/semantic-search 500 44ms
+❌ [req_1777283227358_12] GET /api/insights 500 1ms
+✅ [req_1777283321204_13] GET /api/notes 200 48ms
